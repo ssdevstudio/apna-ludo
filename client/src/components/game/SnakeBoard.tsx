@@ -42,6 +42,34 @@ export function SnakeBoard({
   const [activeBanner, setActiveBanner] = useState<BannerEvent | null>(null);
   const [slidingToken, setSlidingToken] = useState<{ id: string; type: "ladder" | "snake" } | null>(null);
   const [tile100Won, setTile100Won] = useState<{ id: string; color: PlayerColor } | null>(null);
+  const [threeSixBanner, setThreeSixBanner] = useState<{ id: string; text: string } | null>(null);
+  const [startIntroVisible, setStartIntroVisible] = useState<boolean>(false);
+  const lastActionSigRef = useRef<string>("");
+  const startedShownRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (game.phase === "playing" && game.revision === 0 && !startedShownRef.current && game.players.length >= 2) {
+      startedShownRef.current = true;
+      setStartIntroVisible(true);
+      const tid = setTimeout(() => setStartIntroVisible(false), 1650);
+      return () => clearTimeout(tid);
+    }
+    if (game.revision > 0) startedShownRef.current = true;
+  }, [game.phase, game.revision, game.players.length]);
+
+  useEffect(() => {
+    const la = game.lastAction;
+    if (!la) return;
+    const sig = `${game.revision}:${la.type}:${la.playerId}:${la.dice ?? ""}`;
+    if (lastActionSigRef.current === sig) return;
+    lastActionSigRef.current = sig;
+    if (la.type === "turn-skipped" && la.reasonThreeSixes) {
+      const actor = game.players.find((p) => p.id === la.playerId);
+      setThreeSixBanner({ id: sig, text: `🚫 ${actor?.name ?? "Player"}: THREE 6s! TURN CANCELLED` });
+      playSound("lose");
+      setTimeout(() => setThreeSixBanner(null), 1850);
+    }
+  }, [game.revision, game.lastAction, game.players]);
 
   // Generate 100 cells in 10x10 grid order: row 0 (top) to row 9 (bottom)
   const cells = useMemo(() => {
@@ -237,6 +265,26 @@ export function SnakeBoard({
             style={{ transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}
           >
             🏆 100 REACHED! VICTORY!
+          </div>
+        )}
+
+        {/* Three Consecutive Sixes Forfeit Banner */}
+        {threeSixBanner && (
+          <div
+            className="three-six-banner"
+            style={{ transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}
+          >
+            <span>{threeSixBanner.text}</span>
+          </div>
+        )}
+
+        {/* Match Start Intro Banner */}
+        {startIntroVisible && (
+          <div
+            className="match-start-banner"
+            style={{ transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}
+          >
+            <span>🐍 SAANP SEEDHI! GOOD LUCK!</span>
           </div>
         )}
 
@@ -567,7 +615,9 @@ export function SnakeBoard({
             if (offsetCount > 1) {
               const xOff = (myIdx - (offsetCount - 1) / 2) * 14;
               const yOff = myIdx % 2 === 0 ? -4 : 4;
-              transform = `translate(calc(-50% + ${xOff}px), calc(-90% + ${yOff}px)) rotate(-${boardRotation}deg)`;
+              const scales = [1, 1, 0.82, 0.72, 0.64];
+              const sc = scales[Math.min(offsetCount, scales.length - 1)] ?? 0.6;
+              transform = `translate(calc(-50% + ${xOff}px), calc(-90% + ${yOff}px)) scale(${sc}) rotate(-${boardRotation}deg)`;
             } else {
               transform = `translate(-50%, -90%) rotate(-${boardRotation}deg)`;
             }

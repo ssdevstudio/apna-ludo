@@ -8,16 +8,15 @@ import {
   type RoomPlayerSnapshot,
   type ChatMessage,
   type CommandResult,
-  type TokenState,
   PLAYER_COLORS,
   getOppositeColor,
   OPPOSITE_COLORS,
   createGame,
   applyRoll,
   applyMove,
+  chooseBestBotMove,
   forfeitPlayer,
   legalTokenIds,
-  globalSquare,
   skipPlayerTurn,
 } from "@apna-ludo/shared";
 import type {
@@ -273,7 +272,10 @@ export function matchmakeRoom(
       const usedColors = new Set<PlayerColor>();
       for (const [, p] of r.players) usedColors.add(p.color);
       let color = preferredColor;
-      if (!color || usedColors.has(color)) {
+      if (r.maxPlayers === 2 && r.players.size === 1) {
+        const hostColor = Array.from(r.players.values())[0]!.color;
+        color = getOppositeColor(hostColor);
+      } else if (!color || usedColors.has(color)) {
         color = nextColor(usedColors);
       }
       if (color) {
@@ -872,34 +874,8 @@ export function scheduleBotTurn(io: TypedServer, room: RoomData): void {
       return;
     }
     const movableIds = r.game.dice ? legalTokenIds(r.game, updatedCp.id, r.game.dice) : [];
-    if (movableIds.length > 0) {
-      const diceValue = r.game.dice;
-      // Simple strategy: prefer token with highest progress (closest to home)
-      let bestId = movableIds[0]!;
-      for (const id of movableIds) {
-        const t = updatedCp.tokens.find((tk: {id: string}) => tk.id === id);
-        if (t && t.progress > (updatedCp.tokens.find((tk: {id: string}) => tk.id === bestId)?.progress ?? -1)) {
-          bestId = id;
-        }
-      }
-      // Prefer capturing tokens: check if any move lands on an opponent (Ludo only)
-      if (r.game.gameType !== "snake") {
-        for (const id of movableIds) {
-          const t = updatedCp.tokens.find((tk: TokenState) => tk.id === id);
-          if (!t || t.progress === -1) continue;
-          const dest = t.progress + diceValue;
-          const destGlobal = globalSquare(updatedCp.color, dest);
-          if (destGlobal === null) continue;
-          const anyOpponent = [...r.game.players].some((opp: GamePlayer) => {
-            if (opp.id === cp.id) return false;
-            return opp.tokens.some((ot: TokenState) => {
-              const og = globalSquare(opp.color, ot.progress);
-              return og === destGlobal;
-            });
-          });
-          if (anyOpponent) { bestId = id; break; }
-        }
-      }
+    const bestId = chooseBestBotMove(r.game, updatedCp.id);
+    if (movableIds.length > 0 && bestId) {
 
       room.botTimer = setTimeout(() => {
         const r2 = rooms.get(room.code);

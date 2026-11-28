@@ -169,6 +169,38 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
   const [justPocketedId, setJustPocketedId] = useState<string|null>(null);
   const [homeCelebrationBanner, setHomeCelebrationBanner] = useState<{id:string;text:string;color:PlayerColor}|null>(null);
   const [homeConfetti, setHomeConfetti] = useState<{id:string;top:string;left:string;dx:number;dy:number;rot:number;color:string;size:number;symbol:string}[]>([]);
+  const [starBurst, setStarBurst] = useState<{id:string;top:string;left:string}|null>(null);
+  const [threeSixBanner, setThreeSixBanner] = useState<{id:string;text:string}|null>(null);
+  const [startIntroVisible, setStartIntroVisible] = useState<boolean>(false);
+  const lastActionSigRef = useRef<string>("");
+  const startedShownRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (game.phase === "playing" && game.revision === 0 && !startedShownRef.current && game.players.length >= 2) {
+      startedShownRef.current = true;
+      setStartIntroVisible(true);
+      const tid = setTimeout(() => setStartIntroVisible(false), 1650);
+      return () => clearTimeout(tid);
+    }
+    if (game.revision > 0) {
+      startedShownRef.current = true;
+    }
+  }, [game.phase, game.revision, game.players.length]);
+
+  useEffect(() => {
+    const la = game.lastAction;
+    if (!la) return;
+    const sig = `${game.revision}:${la.type}:${la.playerId}:${la.tokenId ?? ""}:${la.dice ?? ""}`;
+    if (lastActionSigRef.current === sig) return;
+    lastActionSigRef.current = sig;
+
+    if (la.type === "turn-skipped" && la.reasonThreeSixes) {
+      const actor = game.players.find(p => p.id === la.playerId);
+      setThreeSixBanner({ id: sig, text: `🚫 ${actor?.name ?? "Player"}: THREE 6s! TURN CANCELLED` });
+      playSound("lose");
+      setTimeout(() => setThreeSixBanner(null), 1850);
+    }
+  }, [game.revision, game.lastAction, game.players]);
 
   useEffect(() => {
     const tokensToAnimate:{id:string;color:PlayerColor;start:number;end:number}[] = [];
@@ -230,38 +262,49 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
     };
 
     if (tokensToAnimate.length > 0) {
-      const t = tokensToAnimate[0]!;
-      let step = t.start;
+      const maxSteps = Math.max(...tokensToAnimate.map(t => t.end - t.start));
+      let tick = 0;
       const interval = setInterval(() => {
-        if (step < t.end) {
-          step++;
-          visualProgressRef.current[t.id] = step;
-          
-          const cellIdx = tokenCellIndex(t.color, step - 1) ?? 0;
-          const r = Math.floor(cellIdx / 15);
-          const c = cellIdx % 15;
-          const top = `${(r + 0.5) * (100 / 15)}%`;
-          const left = `${(c + 0.5) * (100 / 15)}%`;
-          setFootprints(prev => [...prev.slice(-4), { id: Math.random().toString(), color: t.color, top, left }]);
+        if (tick < maxSteps) {
+          tick++;
+          let pocketedToken: {id:string;color:PlayerColor} | null = null;
+          let lastLanded: {color:PlayerColor;pos:number} | null = null;
+
+          for (const t of tokensToAnimate) {
+            const nextStep = Math.min(t.end, t.start + tick);
+            if ((visualProgressRef.current[t.id] ?? t.start) < nextStep) {
+              visualProgressRef.current[t.id] = nextStep;
+              const cellIdx = tokenCellIndex(t.color, nextStep - 1) ?? 0;
+              const r = Math.floor(cellIdx / 15);
+              const c = cellIdx % 15;
+              const top = `${(r + 0.5) * (100 / 15)}%`;
+              const left = `${(c + 0.5) * (100 / 15)}%`;
+              setFootprints(prev => [...prev.slice(-6), { id: Math.random().toString(), color: t.color, top, left }]);
+              lastLanded = { color: t.color, pos: nextStep };
+              if (nextStep === 56) {
+                pocketedToken = { id: t.id, color: t.color };
+              }
+            }
+          }
 
           setForceRender(x => x + 1);
 
           // If reached center home (progress 56 / pil jana)
-          if (step === 56) {
+          if (pocketedToken) {
             playSound("home");
-            setJustPocketedId(t.id);
+            setJustPocketedId(pocketedToken.id);
             setTimeout(() => setJustPocketedId(null), 1400);
 
             setHomeCelebrationBanner({
               id: Math.random().toString(),
               text: "🎉 HOME! +1 BONUS ROLL 🎲",
-              color: t.color,
+              color: pocketedToken.color,
             });
             setTimeout(() => setHomeCelebrationBanner(null), 2000);
 
             // Generate 16 radial celebration confetti particles
             const symbols = ["✨", "⭐", "🎉", "🌟", "🪙"];
-            const colors = [COLOR_HEX[t.color], "#ffd700", "#ffffff", "#f59e0b", "#38bdf8"];
+            const colors = [COLOR_HEX[pocketedToken.color], "#ffd700", "#ffffff", "#f59e0b", "#38bdf8"];
             const particles = Array.from({ length: 16 }).map((_, i) => {
               const angle = (i / 16) * 2 * Math.PI;
               const dist = 40 + Math.random() * 55;
@@ -281,6 +324,17 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
             setTimeout(() => setHomeConfetti([]), 1400);
           } else {
             playSound("move");
+          }
+
+          if (tick === maxSteps && game.lastAction?.type === "moved" && game.lastAction.starJumped && lastLanded) {
+            const safeIdx = tokenCellIndex(lastLanded.color, lastLanded.pos);
+            if (safeIdx !== null) {
+              const sr = Math.floor(safeIdx / 15);
+              const sc = safeIdx % 15;
+              setStarBurst({ id: Math.random().toString(), top: `${(sr + 0.5) * (100 / 15)}%`, left: `${(sc + 0.5) * (100 / 15)}%` });
+              playSound("star");
+              setTimeout(() => setStarBurst(null), 1050);
+            }
           }
         } else {
           clearInterval(interval);
@@ -303,12 +357,24 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
   };
 
   const getTrackTokenStyle = (index: number, count: number): React.CSSProperties => {
-    if (count === 1) return { transform: `translate(-50%, -90%) rotate(-${boardRotation}deg)` };
-    const offsets = count === 2 ? [[-4, 0], [4, 0]] : count === 3 ? [[-6, -2], [6, -2], [0, 2]] : [[-8, -3], [8, -3], [-4, 3], [4, 3]];
-    const angles = count === 2 ? [-15, 15] : count === 3 ? [-22, 22, 0] : [-28, 28, -10, 10];
-    const [ox, oy] = offsets[index % offsets.length] ?? [0, 0];
-    const ang = angles[index % angles.length] ?? 0;
-    return { transform: `translate(calc(-50% + ${ox}%), calc(-90% + ${oy}%)) scale(${count === 1 ? 1 : count === 2 ? 0.85 : count === 3 ? 0.75 : 0.65}) rotate(calc(-${boardRotation}deg + ${ang}deg))` };
+    if (count <= 1) return { transform: `translate(-50%, -90%) rotate(-${boardRotation}deg)` };
+    const ringOffsets =
+      count === 2
+        ? [[-16, 0], [16, 0]]
+        : count === 3
+        ? [[-18, -6], [18, -6], [0, 10]]
+        : count === 4
+        ? [[-18, -10], [18, -10], [-14, 10], [14, 10]]
+        : Array.from({ length: count }, (_, idx) => {
+            const a = (idx / count) * Math.PI * 2;
+            return [Math.round(Math.cos(a) * 18), Math.round(Math.sin(a) * 14)];
+          });
+    const scales = [1, 1, 0.78, 0.68, 0.58, 0.5, 0.44];
+    const scale = scales[Math.min(count, scales.length - 1)] ?? 0.44;
+    const angles = count === 2 ? [-12, 12] : count === 3 ? [-18, 18, 0] : [-20, 20, -8, 8];
+    const [ox, oy] = ringOffsets[index % ringOffsets.length] ?? [0, 0];
+    const ang = count <= 4 ? (angles[index % angles.length] ?? 0) : 0;
+    return { transform: `translate(calc(-50% + ${ox}%), calc(-90% + ${oy}%)) scale(${scale}) rotate(calc(-${boardRotation}deg + ${ang}deg))` };
   };
 
   const allTokens:{id:string;color:PlayerColor;progress:number;ordinal:number}[]=[];
@@ -329,6 +395,28 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
     {captureBanner && (
       <div className="capture-event-banner" style={{ transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}>
         <span>{captureBanner.text}</span>
+      </div>
+    )}
+
+    {/* Safe Cell / Star Sparkle Burst */}
+    {starBurst && (
+      <div className="star-landing-burst" style={{ top: starBurst.top, left: starBurst.left, transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}>
+        <span className="star-icon">⭐</span>
+        <span className="star-tag">SAFE</span>
+      </div>
+    )}
+
+    {/* Three Consecutive Sixes Forfeit Banner */}
+    {threeSixBanner && (
+      <div className="three-six-banner" style={{ transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}>
+        <span>{threeSixBanner.text}</span>
+      </div>
+    )}
+
+    {/* Match Start Intro Banner */}
+    {startIntroVisible && (
+      <div className="match-start-banner" style={{ transform: `translate(-50%, -50%) rotate(-${boardRotation}deg)` }}>
+        <span>🎲 GAME ON! GOOD LUCK!</span>
       </div>
     )}
 
@@ -365,12 +453,16 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
     {game.players.map(p => {
       const isCurrent = game.currentPlayerId === p.id;
       const isOut = p.status === "forfeited" || p.status === "timed_out";
+      const winRank = game.winners.indexOf(p.id);
+      const isWinner = winRank !== -1;
       const displayName = p.id === myPlayerId ? (p.name || "You") : p.name;
       const isTop = p.color === 'green' || p.color === 'yellow';
+      const rankCrown = winRank === 0 ? "🥇" : winRank === 1 ? "🥈" : "🥉";
+      const rankLabel = winRank === 0 ? "1ST PLACE" : winRank === 1 ? "2ND PLACE" : `${winRank + 1}TH PLACE`;
 
       return (
         <Fragment key={p.id}>
-          {isCurrent && !isOut && (
+          {isCurrent && !isOut && !isWinner && (
             <div className={`yard-overlay yard-overlay-${p.color} yard-blink-overlay color-${p.color} turn-highlight-border`} />
           )}
           
@@ -382,6 +474,15 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
               {displayName}
             </div>
           </div>
+
+          {isWinner && (
+            <div className={`yard-overlay yard-overlay-${p.color} yard-winner-overlay`}>
+              <div className={`yard-rank-badge rank-${winRank + 1}`} style={{ transform: `rotate(-${boardRotation}deg)` }}>
+                <span className="yard-rank-crown">{rankCrown}</span>
+                <span className="yard-rank-label">{rankLabel}</span>
+              </div>
+            </div>
+          )}
 
           {isOut && (
             <div className={`yard-overlay yard-overlay-${p.color} yard-out-overlay`}>
@@ -448,6 +549,8 @@ export function LudoBoard({game,myPlayerId,legalTokens,onMove,tokenAnimation,boa
         ? 45
         : isJustPocketed
         ? 40
+        : isLegalToken
+        ? 35 + tokensOnTrack.findIndex(x => x.id === t.id)
         : isHome
         ? 20 + (homeSlotIdx >= 0 ? homeSlotIdx : 0)
         : isYard

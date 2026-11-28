@@ -9,7 +9,10 @@ import {
   claimDailyBonus,
   canClaimDailyBonus,
   getLevelInfo,
+  setVipFrame,
+  getDailyRewardPreview,
   DAILY_BONUS_AMOUNT,
+  DAILY_STREAK_REWARDS,
 } from "../utils/progression";
 
 describe("Ludo King Economy & Player Progression System", () => {
@@ -86,5 +89,34 @@ describe("Ludo King Economy & Player Progression System", () => {
     expect(canClaimDailyBonus()).toBe(false);
     const claim2 = claimDailyBonus();
     expect(claim2.success).toBe(false);
+  });
+
+  it("persists equipped VIP avatar frame across reloads", () => {
+    setVipFrame("diamond");
+    expect(getProgression().vipFrame).toBe("diamond");
+    setVipFrame("gold");
+    expect(getProgression().vipFrame).toBe("gold");
+  });
+
+  it("advances 7-day daily reward streak after 24h cooldown and resets if missed >48h", () => {
+    const day1 = claimDailyBonus();
+    expect(day1.success).toBe(true);
+    expect(day1.amount).toBe(DAILY_STREAK_REWARDS[0]);
+
+    // Simulate 25 hours elapsed
+    const p = getProgression();
+    p.lastDailyBonus = Date.now() - 25 * 60 * 60 * 1000;
+    saveProgression(p);
+
+    expect(getDailyRewardPreview().dayIndex).toBe(1);
+    const day2 = claimDailyBonus();
+    expect(day2.success).toBe(true);
+    expect(day2.amount).toBe(DAILY_STREAK_REWARDS[1]);
+
+    // Simulate 50 hours elapsed -> streak resets to Day 1
+    const p2 = getProgression();
+    p2.lastDailyBonus = Date.now() - 50 * 60 * 60 * 1000;
+    saveProgression(p2);
+    expect(getDailyRewardPreview().dayIndex).toBe(0);
   });
 });

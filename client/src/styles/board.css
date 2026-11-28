@@ -230,16 +230,16 @@
   100% { transform: translateY(-3px); filter: drop-shadow(0 6px 6px rgba(255,255,255,0.6)); }
 }
 
-.token-hop { animation: tokenMultiHop 0.15s linear infinite !important; z-index: 20; }
+.token-hop { animation: tokenMultiHop 0.16s ease-in-out infinite !important; z-index: 25; }
 @keyframes tokenMultiHop {
-  0%, 100% { transform: translateY(0); filter: drop-shadow(0 2px 3px rgba(0,0,0,0.4)); }
-  50% { transform: translateY(-8px); filter: drop-shadow(0 10px 8px rgba(0,0,0,0.2)); }
+  0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 2px 3px rgba(0,0,0,0.4)); }
+  50% { transform: translateY(-10px) scale(1.38); filter: drop-shadow(0 12px 10px rgba(0,0,0,0.28)); }
 }
 
 .safe-cell, .star-cell { animation: safeCellGlow 2s infinite alternate; }
 @keyframes safeCellGlow {
   0% { filter: brightness(1); }
-  100% { filter: brightness(1.2) drop-shadow(0 0 5px rgba(255,255,255,0.5)); }
+  100% { filter: brightness(1.18) drop-shadow(0 0 6px rgba(255,215,0,0.55)); }
 }
 
 
@@ -743,6 +743,131 @@
   pointer-events: none;
   white-space: nowrap;
   animation: homeBannerFly 2.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+/* Ludo King Rank Crown Overlay on Finished Player Yards */
+.yard-winner-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.32) 0%, rgba(15, 23, 42, 0.48) 100%);
+  border-radius: 12px;
+  z-index: 28;
+  pointer-events: none;
+}
+
+.yard-rank-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #b45309 0%, #f59e0b 50%, #fef08a 100%);
+  border: 2px solid #ffffff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55), 0 0 18px rgba(250, 204, 21, 0.85);
+  color: #1e1b4b;
+  font-family: 'Fredoka', sans-serif;
+  animation: bannerPopIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.yard-rank-badge.rank-2 {
+  background: linear-gradient(135deg, #475569 0%, #cbd5e1 50%, #f8fafc 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), 0 0 14px rgba(203, 213, 225, 0.75);
+}
+
+.yard-rank-badge.rank-3 {
+  background: linear-gradient(135deg, #78350f 0%, #d97706 55%, #fde68a 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), 0 0 14px rgba(217, 119, 6, 0.75);
+}
+
+.yard-rank-crown {
+  font-size: clamp(20px, 4vw, 32px);
+  line-height: 1;
+}
+
+.yard-rank-label {
+  font-size: clamp(11px, 2vw, 15px);
+  font-weight: 900;
+  letter-spacing: 0.8px;
+}
+
+/* Safe Point Star Landing Sparkle */
+.star-landing-burst {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 42;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: starShieldPop 1.05s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.star-landing-burst .star-icon {
+  font-size: clamp(22px, 4vw, 32px);
+  filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.95));
+}
+
+.star-landing-burst .star-tag {
+  background: rgba(15, 23, 42, 0.88);
+  color: #fde047;
+  border: 1.5px solid #facc15;
+  border-radius: 9999px;
+  padding: 1px 7px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+}
+
+@keyframes starShieldPop {
+  0% { transform: translate(-50%, -50%) scale(0.3) rotate(-25deg); opacity: 0; }
+  25% { transform: translate(-50%, -65%) scale(1.25) rotate(0deg); opacity: 1; }
+  75% { transform: translate(-50%, -80%) scale(1) rotate(8deg); opacity: 1; }
+  100% { transform: translate(-50%, -105%) scale(0.85) rotate(12deg); opacity: 0; }
+}
+
+/* Three Consecutive Sixes Forfeit Banner & Match Start Intro */
+.three-six-banner {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 8px 18px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #450a0a 0%, #991b1b 55%, #ef4444 100%);
+  border: 2px solid #fecaca;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 22px rgba(239, 68, 68, 0.75);
+  color: #ffffff;
+  font-family: 'Fredoka', sans-serif;
+  font-size: clamp(12px, 2.5vw, 16px);
+  font-weight: 900;
+  z-index: 56;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: captureBannerAnim 1.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.match-start-banner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 22px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #064e3b 0%, #059669 55%, #34d399 100%);
+  border: 2px solid #ffffff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 24px rgba(52, 211, 153, 0.75);
+  color: #ffffff;
+  font-family: 'Fredoka', sans-serif;
+  font-size: clamp(13px, 2.8vw, 18px);
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  z-index: 55;
+  pointer-events: none;
+  white-space: nowrap;
+  animation: homeBannerFly 1.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
 }
 
 

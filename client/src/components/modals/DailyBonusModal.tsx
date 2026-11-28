@@ -4,7 +4,7 @@ import {
   claimDailyBonus,
   canClaimDailyBonus,
   getTimeUntilDailyBonus,
-  DAILY_BONUS_AMOUNT,
+  getDailyRewardPreview,
   PlayerProgression,
 } from "../../utils/progression";
 import { playSound } from "../../utils/audio";
@@ -91,6 +91,29 @@ export function DailyBonusModal({ isOpen, onClose }: DailyBonusModalProps) {
           </span>
         </div>
 
+        {/* 7-Day Ludo King Reward Streak */}
+        {(() => {
+          const preview = getDailyRewardPreview();
+          return (
+            <div className="daily-streak-grid" aria-label="7-Day Daily Streak">
+              {preview.rewards.map((amt, idx) => {
+                const isDone = idx < preview.dayIndex;
+                const isToday = idx === preview.dayIndex;
+                return (
+                  <div
+                    key={idx}
+                    className={`streak-day-card ${isDone ? "streak-done" : ""} ${isToday ? "streak-today" : ""} ${idx === 6 ? "streak-jackpot" : ""}`}
+                  >
+                    <small>Day {idx + 1}</small>
+                    <b>{idx === 6 ? "👑" : isDone ? "✓" : "🪙"}</b>
+                    <span>+{amt.toLocaleString()}</span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+
         {collectedAmount ? (
           <div className="bonus-claimed-badge">
             <span className="star-burst">✨</span>
@@ -105,7 +128,7 @@ export function DailyBonusModal({ isOpen, onClose }: DailyBonusModalProps) {
             className="bonus-claim-btn animate-pulse"
             onClick={handleClaim}
           >
-            Collect +{progression.coins < 200 ? "500" : DAILY_BONUS_AMOUNT.toLocaleString()} Coins 🪙
+            Collect +{getDailyRewardPreview().nextAmount.toLocaleString()} Coins 🪙
           </button>
         ) : (
           <div className="bonus-cooldown-box">

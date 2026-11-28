@@ -1,12 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { RoomSnapshot } from "@apna-ludo/shared";
+import { RoomSnapshot, FINISH_PROGRESS } from "@apna-ludo/shared";
 import { tr } from "../../utils/i18n";
 import { PlayerRankItem } from "../game/PlayerCard";
 import {
   recordMatchResult,
   getLevelInfo,
   getProgression,
-  PlayerProgression,
 } from "../../utils/progression";
 import { playSound } from "../../utils/audio";
 
@@ -16,6 +15,7 @@ export function VictoryModal({
   iWon,
   myAvatar,
   tokensCaptured = 0,
+  isLocalPassNPlay = false,
   onRematch,
   onLeave,
 }: {
@@ -24,10 +24,12 @@ export function VictoryModal({
   iWon: boolean;
   myAvatar: string;
   tokensCaptured?: number;
+  isLocalPassNPlay?: boolean;
   onRematch: () => void;
   onLeave: () => void;
 }) {
   const winners = snapshot?.game?.winners ?? [];
+  const winnerPlayer = snapshot?.players.find((p) => p.id === winners[0]);
   const processedRef = useRef(false);
   const [rewardData, setRewardData] = useState<{
     coinsDiff: number;
@@ -40,11 +42,11 @@ export function VictoryModal({
   useEffect(() => {
     if (processedRef.current) return;
     processedRef.current = true;
+    if (isLocalPassNPlay) return;
 
     const entryFee =
       snapshot?.entryFee ??
-      Number(sessionStorage.getItem("apna-bet")) ??
-      0;
+      Number(sessionStorage.getItem("apna-bet") || "0");
     const playerCount = snapshot?.players?.length || 2;
 
     const result = recordMatchResult(iWon, entryFee, playerCount, tokensCaptured);
@@ -55,7 +57,7 @@ export function VictoryModal({
     } else if (result.coinsDiff > 0) {
       setTimeout(() => playSound("coin"), 300);
     }
-  }, [iWon, snapshot, tokensCaptured]);
+  }, [iWon, isLocalPassNPlay, snapshot, tokensCaptured]);
 
   const currentProgression = getProgression();
   const levelInfo = getLevelInfo(currentProgression.xp);
@@ -81,9 +83,19 @@ export function VictoryModal({
         </div>
         <p className="section-kicker">{tr("game.over")}</p>
         <h2 className={iWon ? "modal-win-text" : "modal-lose-text"}>
-          {iWon ? tr("win.msg") : tr("lose.msg")}
+          {isLocalPassNPlay
+            ? `${winnerPlayer?.name ?? "Player"} Wins! 🏆`
+            : iWon
+            ? tr("win.msg")
+            : tr("lose.msg")}
         </h2>
-        <p>{iWon ? "All tokens home. Great game! 🏆" : "Better luck next time! 💔"}</p>
+        <p>
+          {isLocalPassNPlay
+            ? "Pass N Play match completed! Final Standings:"
+            : iWon
+            ? "All tokens home. Great game! 🏆"
+            : "Better luck next time! 💔"}
+        </p>
 
         {/* Ludo King Style Match Rewards Summary Card */}
         {rewardData && (
@@ -133,8 +145,8 @@ export function VictoryModal({
               const aRank = aW !== -1 ? aW : 999;
               const bRank = bW !== -1 ? bW : 999;
               if (aRank !== bRank) return aRank - bRank;
-              const aHome = a.tokens.filter((t) => t.progress === 57).length;
-              const bHome = b.tokens.filter((t) => t.progress === 57).length;
+              const aHome = a.tokens.filter((t) => t.progress === FINISH_PROGRESS).length;
+              const bHome = b.tokens.filter((t) => t.progress === FINISH_PROGRESS).length;
               return bHome - aHome;
             })
             .map((p, i) => (

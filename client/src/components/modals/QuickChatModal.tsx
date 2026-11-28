@@ -6,6 +6,23 @@ interface QuickChatModalProps {
 
 const QUICK_PHRASES = [
   {
+    category: "Ludo King Classics 👑",
+    phrases: [
+      "Hi!",
+      "Play Fast!",
+      "Lucky roll!",
+      "Unlucky!",
+      "Why you hit me?",
+      "Don't kill my token!",
+      "Catch me if you can!",
+      "I am Ludo King!",
+      "All the best!",
+      "Game is Not Over yet!",
+      "Oops!",
+      "Hahahaha!",
+    ],
+  },
+  {
     category: "Taunts & Fun 😈",
     phrases: [
       "Chhakka aaja! 🎲",

@@ -121,6 +121,13 @@ export function Room() {
   const {timeLeft,timerRunning}=useTimer(isMyTurn??false,snapshot);
   const myAvatar=sessionStorage.getItem("apna-avatar")??"😀";
 
+  // Ludo King urgency TIKTOK warning sound during final 4 seconds of your turn
+  useEffect(() => {
+    if (isMyTurn && timerRunning && timeLeft > 0 && timeLeft <= 4 && snapshot?.phase === "playing") {
+      playSound("tick");
+    }
+  }, [isMyTurn, timerRunning, timeLeft, snapshot?.phase]);
+
   // Block browser back while in game and show Quit modal
   useEffect(()=>{
     if(!code)return;
@@ -168,18 +175,24 @@ export function Room() {
       setSnapshot(snap);
       setChatMsgs(snap.chat || []);
       revisionRef.current=snap.revision;
+      if (snap.phase === "playing" && snap.game?.revision === 0 && !snap.game.lastAction) {
+        playSound("startGame");
+      }
       if(snap.game?.dice) {
         setLocalDice(snap.game.dice);
         setLastRolls(prev => ({...prev, [snap.game!.currentPlayerId]: snap.game!.dice!}));
       }
       if (snap.game?.lastAction?.type === "rolled" || (snap.game?.lastAction?.type === "turn-skipped" && snap.game.lastAction.dice)) {
         const actorId = snap.game.lastAction.playerId;
+        const rolledVal = snap.game.lastAction.dice;
+        const isThreeSix = snap.game.lastAction.reasonThreeSixes;
         if (actorId && actorId !== playerId) {
           setRollingPlayerId(actorId);
           playSound("dice");
           setTimeout(() => {
             setRollingPlayerId(prev => (prev === actorId ? null : prev));
             playSound("land");
+            if (rolledVal === 6 && !isThreeSix) playSound("six");
           }, 450);
         }
       }
@@ -257,6 +270,7 @@ export function Room() {
             setRollingPlayerId(prev => (prev === playerId ? null : prev));
             if(res && res.dice) {
                 playSound("land");
+                if (res.dice === 6) playSound("six");
             }
         }, delay);
     });
@@ -338,9 +352,10 @@ export function Room() {
           canMove={!isLobby && canMove && isMe}
           onRoll={rollDice}
           avatar={isMe ? myAvatar : ""}
-          timeLeft={!isLobby && timerRunning ? timeLeft : undefined}
+          timeLeft={!isLobby && timerRunning && snapshot?.game?.currentPlayerId === p?.id ? timeLeft : undefined}
           missedCount={gp?.missedTurnCount ?? 0}
           hideDice={isLobby}
+          isMe={isMe}
         />
       </div>
     );
@@ -451,7 +466,7 @@ export function Room() {
             key={p.id} player={p}
             active={snapshot?.game?.currentPlayerId===p.id}
             avatar={p.id===playerId?myAvatar:undefined}
-            timeLeft={timerRunning ? timeLeft : undefined}
+            timeLeft={timerRunning && snapshot?.game?.currentPlayerId === p.id ? timeLeft : undefined}
             missedCount={gp?.missedTurnCount ?? 0}
           />;
         })}

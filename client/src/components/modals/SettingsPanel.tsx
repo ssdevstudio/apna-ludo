@@ -1,15 +1,22 @@
 import { useState } from "react";
-import { soundEnabled, setSoundEnabled } from "../../utils/audio";
+import { soundEnabled, setSoundEnabled, musicEnabled, setMusicEnabled } from "../../utils/audio";
 import { lang, tr } from "../../utils/i18n";
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
   const [snd, setSnd] = useState(soundEnabled.current);
+  const [mus, setMus] = useState(musicEnabled.current);
   const [lng, setLng] = useState(lang.current);
 
   const handleToggleSound = () => {
     const next = !snd;
     setSoundEnabled(next);
     setSnd(next);
+  };
+
+  const handleToggleMusic = () => {
+    const next = !mus;
+    setMusicEnabled(next);
+    setMus(next);
   };
 
   return (
@@ -34,6 +41,24 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             aria-label="Toggle game sound"
           >
             {snd ? "🔊 ON" : "🔇 OFF"}
+          </button>
+        </div>
+
+        <div className="setting-row">
+          <div className="setting-label-group">
+            <span className="setting-icon">{mus ? "🎵" : "🎶"}</span>
+            <div>
+              <div className="setting-title">Background Music (संगीत)</div>
+              <small className="setting-subtitle">{mus ? "Music is ON (संगीत चालू है)" : "Music is OFF (संगीत बंद है)"}</small>
+            </div>
+          </div>
+          <button 
+            type="button"
+            className={`sound-action-btn ${mus ? "sound-action-btn--on" : "sound-action-btn--off"}`}
+            onClick={handleToggleMusic}
+            aria-label="Toggle background music"
+          >
+            {mus ? "🎵 ON" : "🔇 OFF"}
           </button>
         </div>
 

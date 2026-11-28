@@ -220,6 +220,7 @@ describe("Board validation — cellType classification", () => {
     // Blue home lane: row 7, col 9→13 → 7*15+9=114, 7*15+13=118 etc. (r=7, c>=9 → lane-blue)
     expect(cellType(202)).toBe("lane-red");
     expect(cellType(106)).toBe("lane-green");
+    expect(cellType(110)).toBe("lane-green");
     expect(cellType(22)).toBe("lane-yellow");
     expect(cellType(114)).toBe("lane-blue");
   });

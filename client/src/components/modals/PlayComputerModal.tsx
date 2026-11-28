@@ -22,7 +22,7 @@ export function PlayComputerModal({
   defaultGameType = "ludo",
 }: PlayComputerModalProps) {
   const navigate = useNavigate();
-  const [maxPlayers, setMaxPlayers] = useState<2 | 4>(2);
+  const [maxPlayers, setMaxPlayers] = useState<2 | 3 | 4>(2);
   const [gameType, setGameType] = useState<"ludo" | "snake">(defaultGameType);
   const [gameMode, setGameMode] = useState<"classic" | "quick">("classic");
   const [preferredColor, setPreferredColor] = useState<PlayerColor>("red");
@@ -156,6 +156,13 @@ export function PlayComputerModal({
                 onClick={() => setMaxPlayers(2)}
               >
                 1 Bot (2P)
+              </button>
+              <button
+                type="button"
+                className={maxPlayers === 3 ? "active" : ""}
+                onClick={() => setMaxPlayers(3)}
+              >
+                2 Bots (3P)
               </button>
               <button
                 type="button"

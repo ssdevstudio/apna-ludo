@@ -3,6 +3,7 @@ import {
   getProgression,
   getLevelInfo,
   setVipFrame,
+  VIP_FRAMES,
   VipFrame,
   PlayerProgression,
 } from "../../utils/progression";
@@ -14,14 +15,6 @@ interface PlayerProfileModalProps {
   avatar?: string;
 }
 
-const VIP_FRAMES: { id: VipFrame; name: string; icon: string; border: string; glow: string }[] = [
-  { id: "none", name: "Classic", icon: "⚪", border: "transparent", glow: "none" },
-  { id: "bronze", name: "Bronze VIP", icon: "🥉", border: "linear-gradient(135deg, #b45309, #d97706)", glow: "0 0 10px rgba(180, 83, 9, 0.5)" },
-  { id: "silver", name: "Silver VIP", icon: "🥈", border: "linear-gradient(135deg, #94a3b8, #e2e8f0)", glow: "0 0 10px rgba(148, 163, 184, 0.5)" },
-  { id: "gold", name: "Gold VIP", icon: "🥇", border: "linear-gradient(135deg, #ca8a04, #fef08a)", glow: "0 0 14px rgba(234, 179, 8, 0.7)" },
-  { id: "diamond", name: "Diamond King", icon: "💎", border: "linear-gradient(135deg, #06b6d4, #67e8f9)", glow: "0 0 16px rgba(6, 182, 212, 0.8)" },
-];
-
 export function PlayerProfileModal({
   isOpen,
   onClose,
@@ -29,7 +22,7 @@ export function PlayerProfileModal({
   avatar = "😀",
 }: PlayerProfileModalProps) {
   const [progression, setProgression] = useState<PlayerProgression>(getProgression);
-  const [selectedFrame, setSelectedFrame] = useState<VipFrame>(progression.vipFrame ?? "gold");
+  const [selectedFrame, setSelectedFrame] = useState<VipFrame>(progression.vipFrame ?? "none");
 
   if (!isOpen) return null;
 

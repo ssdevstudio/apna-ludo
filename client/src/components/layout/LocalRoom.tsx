@@ -17,9 +17,11 @@ import { PlayerCorner } from "../game/PlayerCard";
 import { VictoryModal } from "../modals/VictoryModal";
 import { QuickChatModal } from "../modals/QuickChatModal";
 import { BoardThemeModal } from "../modals/BoardThemeModal";
+import { QuitGameModal } from "../modals/QuitGameModal";
+import { SettingsPanel } from "../modals/SettingsPanel";
 import { Logo } from "../ui/Logo";
 import { ThemeToggle } from "../ui/ThemeToggle";
-import { playSound, toggleSound } from "../../utils/audio";
+import { playSound, toggleSound, soundEnabled } from "../../utils/audio";
 import { getActiveBoardTheme } from "../../utils/boardTheme";
 
 export function LocalRoom() {
@@ -30,7 +32,10 @@ export function LocalRoom() {
   const [lastRolls, setLastRolls] = useState<Record<string, number>>({});
   const [quickChatOpen, setQuickChatOpen] = useState(false);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quitModalOpen, setQuitModalOpen] = useState(false);
+  const [tokensCaptured, setTokensCaptured] = useState(0);
+  const [soundOn, setSoundOn] = useState(soundEnabled.current);
   const [boardTheme, setBoardTheme] = useState(getActiveBoardTheme);
 
   // Active quick chat bubbles over player corners
@@ -51,13 +56,19 @@ export function LocalRoom() {
         (config.gameMode as GameMode) || "classic"
       );
       setGame(initialGame);
+      playSound("startGame");
     } catch {
       navigate("/");
     }
 
     const onThemeChange = () => setBoardTheme(getActiveBoardTheme());
+    const onSoundChange = (e: any) => setSoundOn(e.detail);
     window.addEventListener("board-theme-changed", onThemeChange);
-    return () => window.removeEventListener("board-theme-changed", onThemeChange);
+    window.addEventListener("sound-toggled", onSoundChange);
+    return () => {
+      window.removeEventListener("board-theme-changed", onThemeChange);
+      window.removeEventListener("sound-toggled", onSoundChange);
+    };
   }, [navigate]);
 
   const currentPlayer = game?.players.find((p) => p.id === game.currentPlayerId);
@@ -79,31 +90,42 @@ export function LocalRoom() {
       setRollingPlayerId(null);
       setLastRolls((prev) => ({ ...prev, [cpId]: rolledDice }));
       playSound("land");
+      if (rolledDice === 6) playSound("six");
 
       const next = applyRoll(game, cpId, rolledDice);
       setGame(next);
+      if (next.dice === null) {
+        setTimeout(() => playSound("turn"), 200);
+      }
 
       // Auto-move if only 1 legal token or no legal tokens
       const legal = next.dice ? legalTokenIds(next, cpId, next.dice) : [];
       if (legal.length === 1) {
         setTimeout(() => {
-          handleMove(legal[0]!);
+          handleMove(legal[0]!, next);
         }, 320);
       }
     }, 450);
   };
 
-  const handleMove = (tokenId: string) => {
-    if (!game || game.phase !== "playing" || game.dice === null) return;
+  const handleMove = (tokenId: string, stateOverride?: GameState) => {
+    const baseState = stateOverride ?? game;
+    if (!baseState || baseState.phase !== "playing" || baseState.dice === null) return;
 
     setTokenAnimation(tokenId);
     setTimeout(() => setTokenAnimation(null), 500);
 
     try {
-      const next = applyMove(game, game.currentPlayerId, tokenId);
+      const next = applyMove(baseState, baseState.currentPlayerId, tokenId);
       setGame(next);
+      const capCount = next.lastAction?.capturedTokenIds?.length ?? 0;
+      if (capCount > 0) setTokensCaptured((c) => c + capCount);
+      if (next.lastAction?.ladderClimbed) playSound("ladder");
+      else if (next.lastAction?.snakeBitten) playSound("snake");
       if (next.phase === "finished") {
         playSound("win");
+      } else if (next.currentPlayerId !== baseState.currentPlayerId) {
+        setTimeout(() => playSound("turn"), 220);
       }
     } catch {
       // Ignored
@@ -169,6 +191,7 @@ export function LocalRoom() {
           onRoll={handleRoll}
           avatar="😀"
           missedCount={0}
+          isMe={isActive}
         />
       </div>
     );
@@ -237,9 +260,18 @@ export function LocalRoom() {
             {soundOn ? "🔊" : "🔇"}
           </button>
           <button
+            className="icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Settings"
+            title="Settings"
+          >
+            ⚙️
+          </button>
+          <button
             className="icon-btn exit-btn"
-            onClick={() => navigate("/")}
+            onClick={() => setQuitModalOpen(true)}
             aria-label="Quit"
+            title="Quit Match"
           >
             🚪
           </button>
@@ -287,6 +319,7 @@ export function LocalRoom() {
                   legalTokens={legalTokens}
                   onMove={handleMove}
                   tokenAnimation={tokenAnimation}
+                  onCapture={() => playSound("capture")}
                 />
               )}
             </div>
@@ -296,6 +329,15 @@ export function LocalRoom() {
           </div>
         </section>
       </div>
+
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+      {quitModalOpen && (
+        <QuitGameModal
+          isOpen={quitModalOpen}
+          onConfirm={() => navigate("/")}
+          onCancel={() => setQuitModalOpen(false)}
+        />
+      )}
 
       {/* Victory Celebration */}
       {isFinished && (
@@ -319,7 +361,8 @@ export function LocalRoom() {
           playerId={winners[0] || null}
           iWon={true}
           myAvatar="😀"
-          tokensCaptured={0}
+          tokensCaptured={tokensCaptured}
+          isLocalPassNPlay={true}
           onRematch={handleRematch}
           onLeave={() => navigate("/")}
         />

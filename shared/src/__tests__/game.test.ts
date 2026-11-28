@@ -7,6 +7,7 @@ import {
   canMoveToken,
   legalTokenIds,
   globalSquare,
+  chooseBestBotMove,
   RuleError,
   type GameState,
 } from "../game.js";
@@ -963,5 +964,53 @@ describe("Quick Rush Mode (Ludo King clone feature)", () => {
     expect(state.players[0]!.status).toBe("won");
     expect(state.winners).toContain("p0");
     expect(state.phase).toBe("finished");
+  });
+});
+
+describe("Ludo King Parity — Star landing, 6-no-move skip & Smart Bot AI", () => {
+  it("sets starJumped when moving from track onto a safe square (e.g. star square 8)", () => {
+    let state = createGame(makePlayers(2));
+    state.players[0]!.tokens[0]!.progress = 5;
+    state = applyRoll(state, "p0", 3);
+    state = applyMove(state, "p0", "p0:0");
+    expect(state.players[0]!.tokens[0]!.progress).toBe(8);
+    expect(state.lastAction?.starJumped).toBe(true);
+  });
+
+  it("passes turn when rolling 6 with zero legal moves (all tokens near home)", () => {
+    let state = createGame(makePlayers(2));
+    state.players[0]!.tokens = [
+      { id: "p0:0", progress: 54 },
+      { id: "p0:1", progress: 55 },
+      { id: "p0:2", progress: 56 },
+      { id: "p0:3", progress: 56 },
+    ];
+    state = applyRoll(state, "p0", 6);
+    expect(state.lastAction?.type).toBe("turn-skipped");
+    expect(state.currentPlayerId).toBe("p1");
+  });
+
+  it("Smart Bot AI prioritizes home finish and capture over ordinary movement", () => {
+    let state = createGame(makePlayers(2));
+    state.players[0]!.tokens = [
+      { id: "p0:0", progress: 10 },
+      { id: "p0:1", progress: 54 },
+      { id: "p0:2", progress: -1 },
+      { id: "p0:3", progress: -1 },
+    ];
+    state = applyRoll(state, "p0", 2);
+    expect(chooseBestBotMove(state, "p0")).toBe("p0:1"); // finishes into 56!
+
+    // Setup capture test: red at progress 6 -> lands on 10 (where green is at 49 => global 10)
+    let stateCap = createGame(makePlayers(2));
+    stateCap.players[0]!.tokens = [
+      { id: "p0:0", progress: 6 },
+      { id: "p0:1", progress: 30 },
+      { id: "p0:2", progress: -1 },
+      { id: "p0:3", progress: -1 },
+    ];
+    stateCap.players[1]!.tokens[0]!.progress = 49; // global (13+49)%52 = 10
+    stateCap = applyRoll(stateCap, "p0", 4);
+    expect(chooseBestBotMove(stateCap, "p0")).toBe("p0:0"); // captures opponent!
   });
 });

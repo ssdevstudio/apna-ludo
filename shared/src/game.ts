@@ -272,7 +272,7 @@ export function applyRoll(state: GameState, playerId: string, dice: number): Gam
     next = finishTurn(
       { ...next, lastAction: { type: "turn-skipped", playerId, dice } },
       playerId,
-      dice === 6,
+      false,
     );
   }
   return next;
@@ -397,12 +397,18 @@ export function applyMove(state: GameState, playerId: string, tokenId: string): 
     finished = true;
   }
 
+  const starJumped =
+    destinationSquare !== null &&
+    SAFE_SQUARE_SET.has(destinationSquare) &&
+    previousProgress >= 0 &&
+    finalDestination < FINISH_PROGRESS;
+
   let next: GameState = {
     ...state,
     players,
     winners,
     revision: state.revision + 1,
-    lastAction: { type: "moved", playerId, tokenId, capturedTokenIds },
+    lastAction: { type: "moved", playerId, tokenId, capturedTokenIds, ...(starJumped ? { starJumped: true } : {}) },
   };
 
   const extraTurn = !finished && (state.dice === 6 || capturedTokenIds.length > 0 || finalDestination === FINISH_PROGRESS);
@@ -454,4 +460,126 @@ export function forfeitPlayer(state: GameState, playerId: string): GameState {
   if (state.currentPlayerId === playerId) next = finishTurn(next, playerId, false);
   else if (activePlayers(next).length <= 1) next = finishTurn(next, state.currentPlayerId, true);
   return next;
+}
+
+function forwardTrackDistance(fromSquare: number, toSquare: number): number {
+  return (toSquare - fromSquare + TRACK_LENGTH) % TRACK_LENGTH;
+}
+
+/**
+ * Scores all legal moves using Ludo King heuristics (finish, capture, safe zone,
+ * yard exit, home-lane entry, and threat avoidance) to choose the best bot move.
+ */
+export function chooseBestBotMove(state: GameState, playerId: string): string | null {
+  const player = state.players.find((p) => p.id === playerId);
+  const dice = state.dice;
+  if (!player || dice === null) return null;
+
+  const movable = state.movableTokenIds.length > 0
+    ? state.movableTokenIds
+    : legalTokenIds(state, playerId, dice);
+  if (movable.length === 0) return null;
+  if (movable.length === 1) return movable[0]!;
+
+  if (state.gameType === "snake") {
+    let bestId = movable[0]!;
+    let bestScore = -Infinity;
+    for (const id of movable) {
+      const token = player.tokens.find((t) => t.id === id);
+      if (!token) continue;
+      const move = calculateSnakeMove(token.progress, dice);
+      let score = move.target * 2;
+      if (move.target === SNAKE_BOARD_SIZE) score += 10000;
+      if (move.ladder) score += 500 + (move.ladder.to - move.ladder.from) * 10;
+      if (move.snake) score -= 500 + (move.snake.from - move.snake.to) * 10;
+      if (score > bestScore) {
+        bestScore = score;
+        bestId = id;
+      }
+    }
+    return bestId;
+  }
+
+  let bestId = movable[0]!;
+  let bestScore = -Infinity;
+
+  for (const id of movable) {
+    const token = player.tokens.find((t) => t.id === id);
+    if (!token) continue;
+
+    const prevProg = token.progress;
+    const prevSquare = globalSquare(player.color, prevProg);
+    const isOnSafe = prevSquare !== null && SAFE_SQUARE_SET.has(prevSquare);
+    const tokensHere = prevProg >= 0
+      ? player.tokens.filter((t) => t.progress === prevProg).length
+      : 1;
+    const isBlobMove = tokensHere >= 2 && !isOnSafe && dice % 2 === 0;
+    const dist = prevProg === -1 ? 0 : isBlobMove ? dice / 2 : dice;
+    const destProg = prevProg === -1 ? 0 : prevProg + dist;
+    const destSquare = globalSquare(player.color, destProg);
+    const destIsSafe = destSquare !== null && SAFE_SQUARE_SET.has(destSquare);
+
+    let score = prevProg * 2;
+
+    if (destProg === FINISH_PROGRESS) {
+      score += 2200; // Pocket token into Home (+ bonus roll)
+    }
+    if (prevProg === -1) {
+      score += 700; // Bring token out of yard on 6
+    }
+    if (prevProg < HOME_START && destProg >= HOME_START && destProg < FINISH_PROGRESS) {
+      score += 520; // Enter safe personal home lane
+    }
+
+    // Check captures & threats on destination square
+    if (destSquare !== null) {
+      let captureGain = 0;
+      let threatenedAtDest = false;
+      for (const opp of state.players) {
+        if (opp.id === playerId || opp.status !== "active") continue;
+        const oppHere = opp.tokens.filter((ot) => globalSquare(opp.color, ot.progress) === destSquare);
+        if (!destIsSafe && ((oppHere.length === 1 && !isBlobMove) || (oppHere.length >= 1 && isBlobMove))) {
+          const maxOppProg = Math.max(...oppHere.map((ot) => ot.progress));
+          captureGain = Math.max(captureGain, 1400 + maxOppProg * 8);
+        }
+        if (!destIsSafe) {
+          for (const ot of opp.tokens) {
+            const os = globalSquare(opp.color, ot.progress);
+            if (os !== null) {
+              const gap = forwardTrackDistance(os, destSquare);
+              if (gap >= 1 && gap <= 6) threatenedAtDest = true;
+            }
+          }
+        }
+      }
+      score += captureGain;
+      if (destIsSafe) score += 450;
+      if (threatenedAtDest) score -= 220;
+    }
+
+    // Escape threat if currently exposed, or avoid leaving safe cell unnecessarily
+    if (prevSquare !== null) {
+      if (isOnSafe && destProg < HOME_START) {
+        score -= 180;
+      } else if (!isOnSafe) {
+        const currentlyExposed = state.players.some((opp) => {
+          if (opp.id === playerId || opp.status !== "active") return false;
+          return opp.tokens.some((ot) => {
+            const os = globalSquare(opp.color, ot.progress);
+            if (os === null) return false;
+            const gap = forwardTrackDistance(os, prevSquare);
+            return gap >= 1 && gap <= 6;
+          });
+        });
+        if (currentlyExposed) score += 260;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = id;
+    }
+  }
+
+  return bestId;
 }

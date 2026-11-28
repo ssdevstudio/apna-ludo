@@ -12,7 +12,7 @@ import { PlayerProfileModal } from "../modals/PlayerProfileModal";
 import { PlayFriendsModal } from "../modals/PlayFriendsModal";
 import { PlayComputerModal } from "../modals/PlayComputerModal";
 import { SnakeModeModal } from "../modals/SnakeModeModal";
-import { getProgression } from "../../utils/progression";
+import { getProgression, getVipFrameMeta } from "../../utils/progression";
 import { playSound } from "../../utils/audio";
 
 export function Landing() {
@@ -38,7 +38,15 @@ export function Landing() {
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
-  const progression = getProgression();
+  const [progression, setProgression] = useState(getProgression);
+
+  useEffect(() => {
+    const sync = () => setProgression(getProgression());
+    window.addEventListener("progression-updated", sync);
+    return () => window.removeEventListener("progression-updated", sync);
+  }, []);
+
+  const vipMeta = getVipFrameMeta(progression.vipFrame);
 
   useEffect(() => {
     if (initialCode) {
@@ -122,7 +130,12 @@ export function Landing() {
           <div className="ludo-king-hub">
             {/* Player Profile Quick Banner */}
             <div className="profile-summary-pill" onClick={() => setEditingProfile(!editingProfile)}>
-              <div className="profile-pill-avatar">{avatar}</div>
+              <div
+                className={`profile-pill-avatar vip-ring-${vipMeta.id}`}
+                title={vipMeta.id !== "none" ? `${vipMeta.name} Frame` : undefined}
+              >
+                {avatar}
+              </div>
               <div className="profile-pill-info">
                 <span className="profile-pill-name">
                   {name} <small style={{ fontSize: "11px", color: "var(--teal)" }}>✏️</small>

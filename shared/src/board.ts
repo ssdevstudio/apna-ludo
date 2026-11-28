@@ -225,7 +225,7 @@ export function cellType(i: number): string {
       const r = Math.floor(i / GRID_SIZE);
       const c = i % GRID_SIZE;
       if (c === 7 && r >= 9) return "lane-red";
-      if (r === 7 && c <= 4) return "lane-green";
+      if (r === 7 && c <= 5) return "lane-green";
       if (c === 7 && r <= 5) return "lane-yellow";
       if (r === 7 && c >= 9) return "lane-blue";
       return "lane";

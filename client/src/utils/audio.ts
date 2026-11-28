@@ -38,9 +38,74 @@ function getCtx() {
 }
 function loadBool(key: string, def: boolean): boolean { try { const v = localStorage.getItem(key); return v === null ? def : v === "true"; } catch { return def; } }
 export const soundEnabled = { current: loadBool("apna-sound", true) };
+export const musicEnabled = { current: loadBool("apna-music", false) };
+
+let bgMusicTimer: ReturnType<typeof setInterval> | null = null;
+let bgNoteIdx = 0;
+const BG_NOTES = [261.63, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 392.00];
+
+export function stopBgMusic(): void {
+  if (bgMusicTimer) {
+    clearInterval(bgMusicTimer);
+    bgMusicTimer = null;
+  }
+}
+
+export function startBgMusic(): void {
+  if (!musicEnabled.current || !soundEnabled.current) {
+    stopBgMusic();
+    return;
+  }
+  if (bgMusicTimer || typeof window === "undefined") return;
+  const playSoftNote = () => {
+    if (!musicEnabled.current || !soundEnabled.current) {
+      stopBgMusic();
+      return;
+    }
+    try {
+      const ctx = getCtx();
+      const n = ctx.currentTime;
+      const freq = BG_NOTES[bgNoteIdx % BG_NOTES.length]!;
+      bgNoteIdx++;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = freq;
+      o.connect(g);
+      g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.001, n);
+      g.gain.linearRampToValueAtTime(0.025, n + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0008, n + 0.52);
+      o.start(n);
+      o.stop(n + 0.55);
+    } catch {}
+  };
+  playSoftNote();
+  bgMusicTimer = setInterval(playSoftNote, 580);
+}
 
 export function isSoundEnabled(): boolean {
   return soundEnabled.current;
+}
+
+export function isMusicEnabled(): boolean {
+  return musicEnabled.current;
+}
+
+export function setMusicEnabled(val: boolean): boolean {
+  musicEnabled.current = val;
+  try {
+    localStorage.setItem("apna-music", String(val));
+  } catch {}
+  if (val && soundEnabled.current) startBgMusic();
+  else stopBgMusic();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("music-toggled", { detail: val }));
+  }
+  return val;
+}
+
+export function toggleMusic(): boolean {
+  return setMusicEnabled(!musicEnabled.current);
 }
 
 export function setSoundEnabled(val: boolean): boolean {
@@ -48,6 +113,8 @@ export function setSoundEnabled(val: boolean): boolean {
   try {
     localStorage.setItem("apna-sound", String(val));
   } catch {}
+  if (!val) stopBgMusic();
+  else if (musicEnabled.current) startBgMusic();
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("sound-toggled", { detail: val }));
   }
@@ -58,11 +125,23 @@ export function toggleSound(): boolean {
   return setSoundEnabled(!soundEnabled.current);
 }
 
-export function playSound(type: "dice"|"move"|"capture"|"win"|"lose"|"turn"|"click"|"enter"|"six"|"star"|"land"|"coin"|"levelUp"|"ladder"|"snake"|"pop"|"tick"|"home") {
+export function playSound(type: "dice"|"move"|"capture"|"win"|"lose"|"turn"|"click"|"enter"|"six"|"star"|"land"|"coin"|"levelUp"|"ladder"|"snake"|"pop"|"tick"|"home"|"startGame") {
   if (!soundEnabled.current) return;
   try {
     const ctx = getCtx();
     const n = ctx.currentTime;
+    if (type === "startGame") {
+      [392.0, 493.88, 587.33, 783.99].forEach((f, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.type = "triangle";
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.14, n + i * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, n + i * 0.08 + 0.3);
+        o.start(n + i * 0.08); o.stop(n + i * 0.08 + 0.34);
+      });
+      return;
+    }
     if (type === "home") {
       // Authentic Ludo King celebratory home pocketing fanfare & bell chime
       [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {

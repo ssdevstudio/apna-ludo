@@ -2,6 +2,7 @@ import { GamePlayer, RoomPlayerSnapshot, PlayerColor, FINISH_PROGRESS } from "@a
 import { Die } from "./Dice";
 import { tr } from "../../utils/i18n";
 import { COLOR_HEX } from "../../utils/constants";
+import { getProgression, VipFrame } from "../../utils/progression";
 
 import { PlayerTurnIndicator } from "./PlayerTurnIndicator";
 
@@ -33,6 +34,8 @@ export function PlayerCorner({
   timeLeft,
   missedCount,
   hideDice = false,
+  isMe = false,
+  vipFrame,
 }: {
   player?: GamePlayer | RoomPlayerSnapshot;
   position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -46,13 +49,16 @@ export function PlayerCorner({
   timeLeft?: number;
   missedCount?: number;
   hideDice?: boolean;
+  isMe?: boolean;
+  vipFrame?: VipFrame;
 }) {
   if (!player) {
     return <div className={`player-corner corner-${position} empty`}></div>;
   }
 
   const isBot = player.id.startsWith("bot-");
-  const av = isBot ? "🤖" : avatar;
+  const av = isBot ? "🤖" : (avatar || player.name[0]);
+  const activeVip = vipFrame ?? (isMe ? (getProgression().vipFrame ?? "none") : "none");
 
   const validTime = timeLeft !== undefined ? Math.max(0, Math.min(10, timeLeft)) : 10;
   const timerPct = validTime / 10;
@@ -63,7 +69,7 @@ export function PlayerCorner({
     <div className={`player-corner corner-${position} corner-${player.color} ${isActive ? "active" : ""}`}>
       <div className="corner-profile" title={player.name} aria-label={player.name}>
         <div className="avatar-ring-container">
-          <span className="avatar" style={{ background: COLOR_HEX[player.color as PlayerColor] }}>{av}</span>
+          <span className={`avatar vip-ring-${isBot ? "none" : activeVip}`} style={{ background: COLOR_HEX[player.color as PlayerColor] }}>{av}</span>
           {isActive && timeLeft !== undefined && (
             <svg className="avatar-timer-svg" viewBox="0 0 52 52">
               <circle
@@ -95,6 +101,18 @@ export function PlayerCorner({
             ))}
           </span>
         </div>
+      )}
+
+      {isActive && isMe && timeLeft !== undefined && timeLeft <= 4 && timeLeft > 0 && (
+        <span className="turn-urgency-badge" title="Hurry! Time running out">
+          ⏱️ {timeLeft}s
+        </span>
+      )}
+
+      {isActive && isMe && (canRoll || canMove) && (
+        <span className="turn-prompt-pill" aria-hidden="true">
+          {canRoll ? "TAP DICE" : "PICK TOKEN"}
+        </span>
       )}
 
       {isActive && (canRoll || canMove) && (
